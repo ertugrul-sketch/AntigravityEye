@@ -1,3 +1,5 @@
+![AntigravityEye Banner](./docs/assets/banner.jpg)
+
 # AntigravityEye
 
 **Local Observability & X-Ray Dashboard for Google Antigravity**
