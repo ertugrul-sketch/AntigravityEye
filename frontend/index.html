@@ -1,0 +1,1896 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AntigravityEye — Local Observability</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f17;
+    --panel: #121826;
+    --panel-2: #171f31;
+    --border: #243047;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: #263652 #0d1320;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #0d1320; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb { background: #263652; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    background: rgba(11, 15, 23, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: 0.2px;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .badge.ok { color: var(--green); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
+  .badge.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+  .badge.err { color: var(--red); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
+  .badge.info { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08); }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .seg button.active {
+    background: var(--panel-2);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: rgba(56, 189, 248, 0.15); border-color: rgba(56, 189, 248, 0.5); color: var(--accent); }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  nav button {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  nav button:hover { color: var(--text); background: var(--panel-2); }
+  nav button.active {
+    color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.38);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
+  }
+
+  main { max-width: 1380px; margin: 0 auto; padding: 20px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .kpi-label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .kpi-val { font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
+  .kpi-sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .grid-2 > *, .split > * { min-width: 0; }
+  @media (max-width: 480px) { .grid-2 { grid-template-columns: 1fr; } }
+  h2 { font-size: 15px; margin: 0 0 12px 0; color: var(--text); }
+  h3 { font-size: 13px; margin: 0 0 8px 0; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; word-break: break-word; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: var(--panel-2); }
+
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .bar-label { width: 170px; font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 999px; }
+  .bar-num { width: 64px; text-align: right; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+  input[type="text"], select {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    outline: none;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--accent); }
+  input[type="text"].grow { flex: 1; min-width: 240px; }
+
+  .match-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px;
+    margin-bottom: 14px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .match-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+
+  .thought-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: 13px;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  mark {
+    background: rgba(251, 191, 36, 0.3);
+    color: #fef08a;
+    padding: 1px 3px;
+    border-radius: 4px;
+  }
+  .action-item {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 8px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
+  .fp-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .fp-row:last-child { border-bottom: 0; }
+  .fp-path {
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    max-width: 100%;
+  }
+  .muted { color: var(--muted); }
+
+  .step-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .step-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+  .wf-bar { height: 6px; background: var(--panel-2); border-radius: 999px; margin: 8px 0; overflow: hidden; }
+  .wf-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .flow-pipe {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .flow-stage {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    min-width: 0;
+  }
+  .flow-num {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+    text-align: center;
+    border-radius: 50%;
+    background: rgba(56, 189, 248, 0.2);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+    margin-right: 6px;
+  }
+  .map-wrap {
+    position: relative;
+    background: radial-gradient(circle at 50% 45%, #111b2e 0%, #090d16 100%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    background: rgba(18, 24, 38, 0.9);
+    font-size: 12px;
+  }
+  .dot-legend { display: inline-flex; align-items: center; gap: 6px; }
+  .dot-swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  @keyframes dashFlowOut {
+    to { stroke-dashoffset: -36; }
+  }
+  @keyframes dashFlowBack {
+    to { stroke-dashoffset: 36; }
+  }
+  @keyframes pulseNode {
+    0%, 100% { r: 6; opacity: 1; }
+    50% { r: 10; opacity: 0.45; }
+  }
+  .arc-out { stroke-dasharray: 8 6; animation: dashFlowOut 1.1s linear infinite; }
+  .arc-back { stroke-dasharray: 8 6; animation: dashFlowBack 1.1s linear infinite; }
+  .pulse-ring { animation: pulseNode 2s ease-in-out infinite; }
+  .country-path {
+    fill: #132238;
+    stroke: #264066;
+    stroke-linejoin: round;
+    transition: fill 0.15s ease;
+  }
+  .country-path:hover { fill: #1d3658; }
+  .country-home { fill: #153130; stroke: #2b6b5d; }
+  #worldMapSvg { cursor: grab; user-select: none; }
+  #worldMapSvg:active { cursor: grabbing; }
+  pre {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    margin: 8px 0 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    max-width: 100%;
+  }
+  .empty {
+    text-align: center;
+    padding: 36px 16px;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="brand-dot"></span>
+    <span>AntigravityEye</span>
+    <span id="agyVersionBadge" class="badge">—</span>
+    <span id="activeSourceBadge" class="badge info">—</span>
+  </div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Source">
+      <button data-src="auto" class="active" onclick="setSource('auto')" data-i18n="srcAuto">Otomatik</button>
+      <button data-src="local" onclick="setSource('local')" data-i18n="srcLocal">Lokal</button>
+      <button data-src="demo" onclick="setSource('demo')" data-i18n="srcDemo">Demo</button>
+    </div>
+    <div class="seg" role="group" aria-label="Language">
+      <button data-lang="tr" class="active" onclick="setLang('tr')">TR</button>
+      <button data-lang="en" onclick="setLang('en')">EN</button>
+    </div>
+    <button class="btn" onclick="refreshAll()" data-i18n="refresh">Yenile</button>
+  </div>
+</header>
+
+<nav>
+  <button class="active" data-tab="overview" onclick="switchTab('overview')" data-i18n="tabOverview">Genel Bakış</button>
+  <button data-tab="search" onclick="switchTab('search')" data-i18n="tabSearch">Anahtar Kelime → Düşünce & İşlem</button>
+  <button data-tab="trajectory" onclick="switchTab('trajectory')" data-i18n="tabTrajectory">Yörünge & Düşünme Süreleri</button>
+  <button data-tab="footprint" onclick="switchTab('footprint')" data-i18n="tabFootprint">Giriş-Çıkış Ayak İzi</button>
+  <button data-tab="policies" onclick="switchTab('policies')" data-i18n="tabPolicies">Skill & Politikalar</button>
+  <button data-tab="dataflow" onclick="switchTab('dataflow')" data-i18n="tabDataflow">Veri Akışı & Rota</button>
+  <button data-tab="worldmap" onclick="switchTab('worldmap')" data-i18n="tabWorldmap">Veri Akış Haritası</button>
+  <button data-tab="brains" onclick="switchTab('brains')" data-i18n="tabBrains">Brain & Pencereler</button>
+  <button data-tab="live" onclick="switchTab('live')" data-i18n="tabLive">Canlı Akış</button>
+</nav>
+
+<main>
+  <!-- OVERVIEW -->
+  <section id="view-overview" class="view active">
+    <div class="kpi-grid" id="kpiGrid"></div>
+    <div class="grid-2">
+      <div class="card">
+        <h2 data-i18n="modelsTitle">Kullanılan Modeller</h2>
+        <div id="modelsChart"></div>
+      </div>
+      <div class="card">
+        <h2 data-i18n="toolsTitle">En Çok Kullanılan Araçlar</h2>
+        <div id="toolsChart"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:18px;">
+      <h2 data-i18n="modelHistoryTitle">Model Geçmişi ve Karşılaştırma</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="colModel">Model</th>
+              <th data-i18n="colCalls">Çağrı</th>
+              <th data-i18n="colSessions">Oturum</th>
+              <th data-i18n="colAvgThink">Ort. / Top. Düşünme</th>
+              <th data-i18n="colTokens">Token (Girdi / Cache / Çıktı)</th>
+              <th data-i18n="colCacheHit">Cache %</th>
+              <th data-i18n="colCost">Tahmini Maliyet</th>
+              <th data-i18n="colLastUsed">Son Kullanım</th>
+            </tr>
+          </thead>
+          <tbody id="modelAnalyticsBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="recentConvs">Oturumlar</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="colTitle">Başlık / Oturum</th>
+              <th data-i18n="colProduct">Ürün</th>
+              <th data-i18n="colSteps">Adım</th>
+              <th data-i18n="colActiveWork">Aktif / Kullanım Süresi</th>
+              <th data-i18n="colTokens">Token (Girdi / Cache / Çıktı)</th>
+              <th data-i18n="colCost">Tahmini Maliyet</th>
+            </tr>
+          </thead>
+          <tbody id="convTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- KEYWORD SEARCH -->
+  <section id="view-search" class="view">
+    <div class="card" style="margin-bottom:16px;">
+      <div class="toolbar" style="margin-bottom:0;">
+        <input id="searchInput" type="text" class="grow" onkeydown="if(event.key==='Enter') runSearch()" />
+        <select id="searchConvFilter"></select>
+        <select id="searchModelFilter"></select>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+          <input id="searchRegex" type="checkbox" />
+          <span>Regex</span>
+        </label>
+        <button class="btn primary" onclick="runSearch()" data-i18n="searchBtn">Ara</button>
+      </div>
+    </div>
+    <div id="searchStatus" class="muted" style="margin-bottom:12px;"></div>
+    <div id="searchResults"></div>
+  </section>
+
+  <!-- TRAJECTORY -->
+  <section id="view-trajectory" class="view">
+    <div class="toolbar">
+      <select id="trajConvSelect" onchange="loadTrajectory(this.value)"></select>
+      <span id="trajMeta" class="muted mono"></span>
+    </div>
+    <div id="trajModelsBar" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;"></div>
+    <div id="trajSteps"></div>
+  </section>
+
+  <!-- FOOTPRINT -->
+  <section id="view-footprint" class="view">
+    <div class="toolbar">
+      <select id="fpConvSelect" onchange="renderFootprint(this.value)"></select>
+    </div>
+    <div id="fpContent"></div>
+  </section>
+
+  <!-- POLICIES & SKILLS -->
+  <section id="view-policies" class="view">
+    <div id="policiesContent"></div>
+  </section>
+
+  <!-- DATA FLOW & ROUTING -->
+  <section id="view-dataflow" class="view">
+    <div class="card" style="margin-bottom:16px;">
+      <h2 data-i18n="dfPipelineTitle">Mesajın Uçtan Uca Yolculuğu</h2>
+      <div class="flow-pipe" id="dfPipeline"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-top:8px;border-top:1px solid var(--border);">
+        <div id="dfEdgeNote" class="muted" style="font-size:12px;max-width:850px;"></div>
+        <button class="btn primary" onclick="runEdgeProbe()" data-i18n="dfProbeBtn">Bulut Edge & Gecikme Kontrolü</button>
+      </div>
+      <div id="dfProbeResults" style="margin-top:12px;"></div>
+    </div>
+    <div class="toolbar">
+      <select id="dfConvSelect" onchange="loadDataFlow(this.value)"></select>
+      <span id="dfMeta" class="muted mono"></span>
+    </div>
+    <div id="dfTurnsList"></div>
+  </section>
+
+  <!-- WORLD MAP -->
+  <section id="view-worldmap" class="view">
+    <div class="card" style="margin-bottom:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;" data-i18n="wmTitle">Küresel Veri Akış Haritası (ms)</h2>
+          <div id="wmNote" class="muted" style="font-size:12px;margin-top:4px;"></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="seg" role="group" aria-label="Map View">
+            <button data-mview="world" class="active" onclick="setMapView('world')" data-i18n="wmViewWorld">Dünya</button>
+            <button data-mview="europe" onclick="setMapView('europe')" data-i18n="wmViewEurope">Avrupa &amp; TR</button>
+            <button onclick="zoomMap(0.75)">+</button>
+            <button onclick="zoomMap(1.33)">−</button>
+          </div>
+          <span id="wmOutBadge" class="badge ok">—</span>
+          <span id="wmBackBadge" class="badge info">—</span>
+          <span id="wmTotalBadge" class="badge warn">—</span>
+          <button class="btn primary" onclick="loadWorldMap()" data-i18n="wmTraceBtn">Rotayı & ms Ölç</button>
+        </div>
+      </div>
+      <div class="map-wrap">
+        <svg id="worldMapSvg" viewBox="0 0 1000 520" style="width:100%;height:auto;display:block;"></svg>
+        <div class="map-legend">
+          <span class="dot-legend"><span class="dot-swatch" style="background:var(--green);"></span><span data-i18n="wmLegUser">Bizim Bölgemiz (Yeşil)</span></span>
+          <span class="dot-legend"><span class="dot-swatch" style="background:var(--amber);"></span><span data-i18n="wmLegHop">ISP Santrali (Turuncu)</span></span>
+          <span class="dot-legend"><span class="dot-swatch" style="background:var(--red);"></span><span data-i18n="wmLegDc">Veri Merkezleri (Kırmızı)</span></span>
+          <span class="dot-legend"><span class="dot-swatch" style="background:var(--accent);"></span><span data-i18n="wmLegReturn">Dönüş Rotası (ms)</span></span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="wmHopsTitle">Santral & Ağ Geçiş Adımları (Traceroute ms)</h2>
+      <div id="wmHopsTable"></div>
+    </div>
+  </section>
+
+  <!-- BRAINS & WINDOWS -->
+  <section id="view-brains" class="view">
+    <div class="card" style="margin-bottom:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <h2 style="margin:0;" data-i18n="brOpenWinTitle">Açık Antigravity Pencereleri</h2>
+        <button class="btn" onclick="loadBrains()" data-i18n="refresh">Yenile</button>
+      </div>
+      <div id="brOpenWindows"></div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <h2 data-i18n="brActiveTitle">Aktif & Yeni Açılan Brain Oturumları</h2>
+      <div id="brActiveList"></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <h2 style="margin:0;" data-i18n="brPrevTitle">Önceki Konuşmalar (Brain Arşivi)</h2>
+        <input id="brSearchInput" type="text" oninput="renderBrainsArchive()" style="min-width:250px;" />
+      </div>
+      <div id="brPrevList"></div>
+    </div>
+  </section>
+
+  <!-- LIVE -->
+  <section id="view-live" class="view">
+    <div class="card" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div style="min-width:0;">
+          <h2 style="margin:0;" data-i18n="liveTitle">Canlı Akış & İşlem İzleyici (SSE)</h2>
+          <div id="liveHookHint" class="muted" style="margin-top:4px;"></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button id="toggleHooksBtn" class="btn primary" onclick="toggleHooks()"></button>
+          <span id="liveConnBadge" class="badge warn">—</span>
+        </div>
+      </div>
+      <div class="toolbar" style="margin-top:12px;margin-bottom:0;">
+        <div class="seg" role="group" aria-label="Live Filter">
+          <button data-lfilter="all" class="active" onclick="setLiveFilter('all')" data-i18n="lfAll">Tümü</button>
+          <button data-lfilter="thought" onclick="setLiveFilter('thought')" data-i18n="lfThoughts">Düşünceler</button>
+          <button data-lfilter="action" onclick="setLiveFilter('action')" data-i18n="lfActions">İşlemler & Hedefler</button>
+          <button data-lfilter="result" onclick="setLiveFilter('result')" data-i18n="lfResults">Sonuçlar</button>
+          <button data-lfilter="hook" onclick="setLiveFilter('hook')" data-i18n="lfHooks">Hook</button>
+        </div>
+      </div>
+    </div>
+    <div id="liveFeedList"></div>
+  </section>
+</main>
+
+<script>
+const I18N = {
+  tr: {
+    srcAuto: "Otomatik",
+    srcLocal: "Lokal",
+    srcDemo: "Demo",
+    refresh: "Yenile",
+    tabOverview: "Genel Bakış",
+    tabSearch: "Anahtar Kelime → Düşünce & İşlem",
+    tabTrajectory: "Yörünge & Düşünme Süreleri",
+    tabFootprint: "Giriş-Çıkış Ayak İzi",
+    tabPolicies: "Skill & Politikalar",
+    tabDataflow: "Veri Akışı & Rota",
+    tabWorldmap: "Veri Akış Haritası",
+    tabBrains: "Brain & Pencereler",
+    tabLive: "Canlı Akış",
+    wmTitle: "Küresel Veri Akış Haritası (Animasyonlu ms Rotası)",
+    wmTraceBtn: "Rotayı & ms Ölç",
+    wmViewWorld: "Dünya",
+    wmViewEurope: "Avrupa & TR",
+    wmLegUser: "Bizim Bölgemiz (Yeşil)",
+    wmLegHop: "ISP Santrali (Turuncu)",
+    wmLegDc: "Veri Merkezleri (Kırmızı)",
+    wmLegReturn: "Dönüş Rotası (Mavi)",
+    wmHopsTitle: "Santral & Ağ Geçiş Adımları (Traceroute ms)",
+    wmOutLbl: "Gidiş",
+    wmBackLbl: "Dönüş",
+    wmTotalLbl: "Toplam RTT",
+    wmRoleLocal: "Yerel Ağ Geçidi",
+    wmRoleIsp: "ISP Santrali",
+    wmRoleGoogle: "Google Edge",
+    brOpenWinTitle: "Açık Antigravity Pencereleri (Canlı)",
+    brActiveTitle: "Aktif & Yeni Açılan Brain Oturumları",
+    brPrevTitle: "Önceki Konuşmalar (Brain Arşivi)",
+    brSearchPh: "Brain ID veya model adı ile filtrele...",
+    brNoWin: "Şu anda açık pencere tespit edilmedi.",
+    brNoActive: "Son 15 dakikada aktif brain oturumu yok.",
+    brActiveBadge: "AKTİF / YENİ",
+    brPrevBadge: "ÖNCEKİ",
+    brOpenTraj: "Yörüngeyi Aç",
+    dfPipelineTitle: "Mesajın Uçtan Uca Yolculuğu (Nereye Gider, Nasıl Döner, Nereden Alınır?)",
+    dfProbeBtn: "Bulut Edge & Gecikme Kontrolü",
+    dfStage1Title: "Mesaj & Yerel Bağlam",
+    dfStage1Desc: "Kullanıcı mesajı + aktif çalışma alanı dosyaları, Skill'ler ve GEMINI.md/AGENTS.md kuralları.",
+    dfStage2Title: "Lokal Dil Sunucusu (127.0.0.1)",
+    dfStage2Desc: "Antigravity yerel servisi bağlamı paketler, prompt cache anahtarlarını hazırlar.",
+    dfStage3Title: "Google Anycast Edge & Model (TLS 1.3)",
+    dfStage3Desc: "Şifreli TLS bağlantısı en yakın Google Edge noktasına gider; model düşünür (thinking) ve karar üretir.",
+    dfStage4Title: "Yanıt & Yerel Araç Döngüsü",
+    dfStage4Desc: "Modelin araç çağrıları bilgisayarında çalışır; sonuçlar tekrar modele gidip döner (round-trip).",
+    dfStage5Title: "Yerel Kayıt & AntigravityEye",
+    dfStage5Desc: "Tüm adımlar yerel transcript.jsonl ve hooks.json telemetrisine yazılır; bu panel veriyi buradan okur.",
+    dfDefaultNote: "Not: Google Cloud içindeki fiziksel veri merkezi/bölge yönlendirmesi yerel loglarda yayınlanmaz; kontrol butonuyla bağlandığın Anycast Edge IP ve gecikmeyi (ms) görebilirsin.",
+    dfTurnLabel: "Mesaj Turu",
+    dfRoundTrips: "Bulut Gidiş-Geliş",
+    dfThinkTime: "Düşünme Süresi",
+    dfToolTime: "Araç Süresi",
+    dfLocalSources: "Bu Turda Okunan/Kullanılan Yerel Kaynaklar",
+    dfProvenance: "Verinin Alındığı Yerel Log Dosyaları",
+    dfProbing: "Ölçülüyor...",
+    modelsTitle: "Kullanılan Modeller",
+    modelHistoryTitle: "Model Geçmişi ve Karşılaştırma (Tüm Oturumlar)",
+    colCalls: "Çağrı",
+    colSessions: "Oturum",
+    colAvgThink: "Ort. / Top. Düşünme",
+    colCacheHit: "Cache %",
+    colLastUsed: "Son Kullanım",
+    allModels: "Tüm Modeller",
+    modelSwitchBadge: "Model Geçişi",
+    toolsTitle: "En Çok Kullanılan Araçlar",
+    recentConvs: "Oturumlar",
+    colTitle: "Başlık / Oturum",
+    colProduct: "Ürün",
+    colSteps: "Adım",
+    colThinkDur: "Düşünme Süresi",
+    colTokens: "Token (Girdi / Cache / Çıktı)",
+    colCost: "Tahmini Maliyet",
+    kpiConvs: "Toplam Oturum",
+    agyVersionLabel: "Antigravity Sürümü",
+    versionUnknown: "Bilinmiyor",
+    kpiTotalUsage: "Toplam Kullanım Süresi",
+    kpiActiveWork: "Aktif Çalışma Süresi",
+    hoursUnit: "saat",
+    activeDays: "aktif gün",
+    thinkingShort: "Düşünme",
+    toolsShort: "Araçlar",
+    colActiveWork: "Aktif / Kullanım Süresi",
+    kpiAvgThink: "Ort. Düşünme Süresi",
+    kpiTokens: "Toplam Token",
+    kpiCacheHit: "Cache İsabet Oranı",
+    kpiCost: "Tahmini Maliyet",
+    kpiTools: "Araç Çağrıları",
+    kpiThinkTok: "Tahmini Düşünme Token",
+    searchPlaceholder: "Düşünce (thinking) içinde ara: örn. cache, security, refactor...",
+    searchBtn: "Ara",
+    allConvs: "Tüm Oturumlar",
+    searchEmpty: "Anahtar kelime girip Ara'ya basın. Modelin ne düşündüğünü ve o düşünceden hangi işlemleri başlattığını yan yana görün.",
+    searchCount: "{n} eşleşme bulundu",
+    thoughtBlock: "Düşünce İçeriği (Thinking)",
+    actionsBlock: "O Düşünceden Çıkan İşlemler (Tool Calls)",
+    noActions: "Bu adımda araç çağrısı yapılmadı (yanıt üretildi).",
+    loadFull: "Tam İçeriği Yükle",
+    filesRead: "Okunan Dosyalar",
+    filesWritten: "Düzenlenen / Oluşturulan Dosyalar",
+    dirsVisited: "Girilen Klasörler",
+    cmdsRun: "Çalıştırılan Komutlar",
+    urlsQueries: "Web Aramaları & URL'ler",
+    subagents: "Alt Ajanlar (Subagents)",
+    none: "Kayıt yok",
+    skillsTitle: "Skill Envanteri",
+    activatedBadge: "Oturumda Aktive Edildi",
+    pluginsTitle: "Plugin & MCP Sunucuları",
+    hooksTitle: "Yaşam Döngüsü Hook'ları (hooks.json)",
+    rulesTitle: "Kurallar (Rules)",
+    liveTitle: "Canlı Akış & İşlem İzleyici (SSE)",
+    liveConnected: "SSE Bağlı",
+    liveDisconnected: "Bağlantı Yok",
+    hooksActiveMsg: "Canlı transcript akışı + hook telemetrisi aktif. Düşünce düzeyi, girilen dosya/komut hedefleri ve işlemler anlık akar.",
+    hooksInactiveWin: "Canlı transcript akışı aktif. Milisaniye hook telemetrisi için sağdaki butona tıklayın veya `.\\scripts\\install-hooks.ps1` çalıştırın.",
+    hooksInactiveUnix: "Canlı transcript akışı aktif. Milisaniye hook telemetrisi için sağdaki butona tıklayın veya `./scripts/install-hooks.sh` çalıştırın.",
+    installHooksBtn: "Hook Telemetrisini Kur",
+    uninstallHooksBtn: "Hook Telemetrisini Kaldır",
+    lfAll: "Tümü",
+    lfThoughts: "Düşünceler",
+    lfActions: "İşlemler & Hedefler",
+    lfResults: "Sonuçlar",
+    lfHooks: "Hook",
+    liveActionsLabel: "Yapılan / Hedeflenen İşlemler",
+    liveOutputLabel: "Çıktı Önizleme",
+    liveEmpty: "Henüz canlı olay yok. Antigravity çalışırken adımlar burada anlık görünecektir.",
+    colTime: "Zaman",
+    colEvent: "Olay",
+    colModel: "Model",
+    colTool: "Araç",
+    colConv: "Oturum",
+    sourceLabelLocal: "Kaynak: Lokal Loglar",
+    sourceLabelDemo: "Kaynak: Sentetik Demo",
+    noConvs: "Hiç oturum bulunamadı."
+  },
+  en: {
+    srcAuto: "Auto",
+    srcLocal: "Local",
+    srcDemo: "Demo",
+    refresh: "Refresh",
+    tabOverview: "Overview",
+    tabSearch: "Keyword → Thought & Action",
+    tabTrajectory: "Trajectory & Thinking Time",
+    tabFootprint: "Access Footprint",
+    tabPolicies: "Skills & Policies",
+    tabDataflow: "Data Flow & Routing",
+    tabWorldmap: "Data Flow Map",
+    tabBrains: "Brains & Windows",
+    tabLive: "Live Trace",
+    wmTitle: "Global Data Flow Map (Animated ms Route)",
+    wmTraceBtn: "Trace Route & Measure ms",
+    wmViewWorld: "World",
+    wmViewEurope: "Europe & TR",
+    wmLegUser: "Your Region (Green)",
+    wmLegHop: "ISP Exchange (Amber)",
+    wmLegDc: "Data Centers (Red)",
+    wmLegReturn: "Return Path (Cyan)",
+    wmHopsTitle: "Exchange & Network Hops (Traceroute ms)",
+    wmOutLbl: "Out",
+    wmBackLbl: "Return",
+    wmTotalLbl: "Total RTT",
+    wmRoleLocal: "Local Gateway",
+    wmRoleIsp: "ISP Exchange",
+    wmRoleGoogle: "Google Edge",
+    brOpenWinTitle: "Open Antigravity Windows (Live)",
+    brActiveTitle: "Active & Newly Opened Brain Sessions",
+    brPrevTitle: "Previous Conversations (Brain Archive)",
+    brSearchPh: "Filter by Brain ID or model name...",
+    brNoWin: "No open Antigravity windows detected right now.",
+    brNoActive: "No active brain sessions in the last 15 minutes.",
+    brActiveBadge: "ACTIVE / NEW",
+    brPrevBadge: "PREVIOUS",
+    brOpenTraj: "Open Trajectory",
+    dfPipelineTitle: "End-to-End Message Journey (Where It Goes, How It Returns, Data Provenance)",
+    dfProbeBtn: "Check Cloud Edge & RTT",
+    dfStage1Title: "Prompt & Local Context",
+    dfStage1Desc: "User message + workspace files, Skills, and GEMINI.md/AGENTS.md rules.",
+    dfStage2Title: "Local Language Server (127.0.0.1)",
+    dfStage2Desc: "Antigravity local daemon packages context and prepares prompt cache keys.",
+    dfStage3Title: "Google Anycast Edge & Model (TLS 1.3)",
+    dfStage3Desc: "Encrypted TLS traffic reaches the nearest Google Edge; the model thinks and plans actions.",
+    dfStage4Title: "Response & Local Tool Loop",
+    dfStage4Desc: "Tool calls execute locally on your machine and results round-trip back to the model.",
+    dfStage5Title: "Local Storage & AntigravityEye",
+    dfStage5Desc: "Every step is recorded to local transcript.jsonl & hooks.json; this dashboard reads directly from them.",
+    dfDefaultNote: "Note: Internal physical data-center routing inside Google Cloud is not exposed in local logs; click Check Cloud Edge to inspect your live Anycast Edge IP and RTT.",
+    dfTurnLabel: "Message Turn",
+    dfRoundTrips: "Cloud Round-Trips",
+    dfThinkTime: "Thinking Time",
+    dfToolTime: "Tool Time",
+    dfLocalSources: "Local Context Sources Used in This Turn",
+    dfProvenance: "Local Data Provenance Files",
+    dfProbing: "Probing...",
+    modelsTitle: "Models Used",
+    modelHistoryTitle: "Model History & Breakdown (All Sessions)",
+    colCalls: "Calls",
+    colSessions: "Sessions",
+    colAvgThink: "Avg / Total Think",
+    colCacheHit: "Cache %",
+    colLastUsed: "Last Used",
+    allModels: "All Models",
+    modelSwitchBadge: "Model Switch",
+    toolsTitle: "Top Tools",
+    recentConvs: "Conversations",
+    colTitle: "Title / Session",
+    colProduct: "Product",
+    colSteps: "Steps",
+    colThinkDur: "Thinking Time",
+    colTokens: "Tokens (In / Cache / Out)",
+    colCost: "Est. Cost",
+    kpiConvs: "Conversations",
+    agyVersionLabel: "Antigravity Version",
+    versionUnknown: "Unknown",
+    kpiTotalUsage: "Total Usage Time",
+    kpiActiveWork: "Active Work Time",
+    hoursUnit: "hrs",
+    activeDays: "active days",
+    thinkingShort: "Thinking",
+    toolsShort: "Tools",
+    colActiveWork: "Active / Usage Time",
+    kpiAvgThink: "Avg Thinking Time",
+    kpiTokens: "Total Tokens",
+    kpiCacheHit: "Cache Hit Rate",
+    kpiCost: "Est. Cost",
+    kpiTools: "Tool Calls",
+    kpiThinkTok: "Est. Thinking Tokens",
+    searchPlaceholder: "Search inside thinking blocks: e.g. cache, security, refactor...",
+    searchBtn: "Search",
+    allConvs: "All Conversations",
+    searchEmpty: "Enter a keyword and click Search to see what the model thought and which exact actions it triggered.",
+    searchCount: "{n} match(es) found",
+    thoughtBlock: "Thought Content (Thinking)",
+    actionsBlock: "Actions Triggered From This Thought (Tool Calls)",
+    noActions: "No tool calls in this step (final response).",
+    loadFull: "Load Full Content",
+    filesRead: "Files Read",
+    filesWritten: "Files Written / Edited",
+    dirsVisited: "Directories Visited",
+    cmdsRun: "Commands Executed",
+    urlsQueries: "Web Searches & URLs",
+    subagents: "Subagents",
+    none: "None",
+    skillsTitle: "Skills Inventory",
+    activatedBadge: "Activated in Session",
+    pluginsTitle: "Plugins & MCP Servers",
+    hooksTitle: "Lifecycle Hooks (hooks.json)",
+    rulesTitle: "Rules",
+    liveTitle: "Live Activity & Trace Monitor (SSE)",
+    liveConnected: "SSE Connected",
+    liveDisconnected: "Disconnected",
+    hooksActiveMsg: "Live transcript tailing + hook telemetry active. Thinking levels, file/command targets, and actions stream in real time.",
+    hooksInactiveWin: "Live transcript tailing active. Click the button on the right or run `.\\scripts\\install-hooks.ps1` for millisecond hook telemetry.",
+    hooksInactiveUnix: "Live transcript tailing active. Click the button on the right or run `./scripts/install-hooks.sh` for millisecond hook telemetry.",
+    installHooksBtn: "Install Hook Telemetry",
+    uninstallHooksBtn: "Uninstall Hook Telemetry",
+    lfAll: "All",
+    lfThoughts: "Thoughts",
+    lfActions: "Actions & Targets",
+    lfResults: "Results",
+    lfHooks: "Hook",
+    liveActionsLabel: "Actions & Targets",
+    liveOutputLabel: "Output Preview",
+    liveEmpty: "No live events yet. Steps will stream here in real time while Antigravity runs.",
+    colTime: "Time",
+    colEvent: "Event",
+    colModel: "Model",
+    colTool: "Tool",
+    colConv: "Session",
+    sourceLabelLocal: "Source: Local Logs",
+    sourceLabelDemo: "Source: Synthetic Demo",
+    noConvs: "No conversations found."
+  }
+};
+
+let currentLang = localStorage.getItem("antigravity_eye_lang") || "tr";
+if (currentLang !== "tr" && currentLang !== "en") currentLang = "tr";
+let currentSource = "auto";
+let cachedOverview = null;
+let cachedConversations = [];
+let cachedPolicies = null;
+let currentSearchMatches = null;
+let liveEventSource = null;
+let liveEventsCache = [];
+let liveFilter = "all";
+let hooksInstalledState = false;
+let cachedDataFlowConv = null;
+let cachedWorldMap = null;
+let cachedWorldGeo = null;
+let mapViewBox = { x: 0, y: 0, w: 1000, h: 520 };
+let cachedBrainsData = null;
+let brainsPollTimer = null;
+
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || key;
+}
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function fmtNum(n) {
+  return Number(n || 0).toLocaleString(currentLang === "tr" ? "tr-TR" : "en-US");
+}
+
+function fmtDuration(sec) {
+  const total = Math.max(0, Math.round(Number(sec || 0)));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (currentLang === "tr") {
+    if (h > 0) return `${h} sa ${m} dk ${s} sn`;
+    if (m > 0) return `${m} dk ${s} sn`;
+    return `${s} sn`;
+  }
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+function applyTranslations() {
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = t(el.getAttribute("data-i18n"));
+  });
+  document.getElementById("searchInput").placeholder = t("searchPlaceholder");
+  const brSearch = document.getElementById("brSearchInput");
+  if (brSearch) brSearch.placeholder = t("brSearchPh");
+  document.querySelectorAll("[data-lang]").forEach(b => {
+    b.classList.toggle("active", b.getAttribute("data-lang") === currentLang);
+  });
+  if (cachedOverview) renderOverview(cachedOverview);
+  if (cachedConversations.length) populateConvDropdowns();
+  if (cachedSearchMatchesAvailable()) renderSearchResults(currentSearchMatches);
+  if (cachedPolicies) renderPolicies(cachedPolicies);
+  if (document.getElementById("view-live").classList.contains("active")) {
+    updateHookButtonUI();
+    renderLiveFeed();
+  }
+  renderDataFlowPipeline();
+  if (cachedDataFlowConv) renderDataFlowTurns(cachedDataFlowConv);
+  if (cachedWorldMap) renderWorldMap(cachedWorldMap);
+  if (cachedBrainsData) renderBrainsData(cachedBrainsData);
+}
+
+function cachedSearchMatchesAvailable() {
+  return currentSearchMatches !== null;
+}
+
+function setLang(lang) {
+  if (lang !== "tr" && lang !== "en") return;
+  currentLang = lang;
+  localStorage.setItem("antigravity_eye_lang", lang);
+  applyTranslations();
+}
+
+function setSource(src) {
+  currentSource = src;
+  document.querySelectorAll("[data-src]").forEach(b => {
+    b.classList.toggle("active", b.getAttribute("data-src") === src);
+  });
+  refreshAll();
+}
+
+function switchTab(tab) {
+  document.querySelectorAll("nav button").forEach(b => {
+    b.classList.toggle("active", b.getAttribute("data-tab") === tab);
+  });
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + tab).classList.add("active");
+  if (brainsPollTimer) {
+    clearInterval(brainsPollTimer);
+    brainsPollTimer = null;
+  }
+  if (tab === "live") startLiveStream();
+  if (tab === "worldmap" && !cachedWorldMap) loadWorldMap();
+  if (tab === "brains") {
+    loadBrains();
+    brainsPollTimer = setInterval(loadBrains, 5000);
+  }
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+async function refreshAll() {
+  try {
+    const [ov, convRes, pol] = await Promise.all([
+      fetchJson(`/api/overview?source=${currentSource}`),
+      fetchJson(`/api/conversations?source=${currentSource}`),
+      fetchJson(`/api/policies?source=${currentSource}`)
+    ]);
+    cachedOverview = ov;
+    cachedConversations = convRes.conversations || [];
+    cachedPolicies = pol;
+
+    const badge = document.getElementById("activeSourceBadge");
+    badge.textContent = ov.active_source === "local" ? t("sourceLabelLocal") : t("sourceLabelDemo");
+    badge.className = "badge " + (ov.active_source === "local" ? "ok" : "warn");
+
+    renderOverview(ov);
+    populateConvDropdowns();
+    renderPolicies(pol);
+    if (cachedConversations.length > 0) {
+      loadTrajectory(cachedConversations[0].id);
+      renderFootprint(cachedConversations[0].id);
+      loadDataFlow(cachedConversations[0].id);
+    } else {
+      document.getElementById("trajSteps").innerHTML = `<div class="empty">${esc(t("noConvs"))}</div>`;
+      document.getElementById("fpContent").innerHTML = `<div class="empty">${esc(t("noConvs"))}</div>`;
+      document.getElementById("dfTurnsList").innerHTML = `<div class="empty">${esc(t("noConvs"))}</div>`;
+    }
+    if (currentSearchMatches === null) {
+      document.getElementById("searchResults").innerHTML = `<div class="empty">${esc(t("searchEmpty"))}</div>`;
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function renderOverview(ov) {
+  const k = ov.kpi || {};
+  const av = ov.antigravity_version || {};
+  const verStr = av.version ? `Antigravity v${av.version}` : t("versionUnknown");
+  const verBadge = document.getElementById("agyVersionBadge");
+  if (verBadge) {
+    verBadge.textContent = verStr;
+    verBadge.className = "badge " + (av.version ? "info" : "warn");
+  }
+  const totalTok = (k.total_input_tokens || 0) + (k.total_output_tokens || 0);
+  const kpis = [
+    { label: t("kpiConvs"), val: fmtNum(k.conversations), sub: `${t("kpiTools")}: ${fmtNum(k.tool_calls)} • ${verStr}` },
+    {
+      label: t("kpiTotalUsage"),
+      val: fmtDuration(k.total_usage_sec),
+      sub: `${k.total_usage_hours || 0} ${t("hoursUnit")} • ${k.active_days || 0} ${t("activeDays")}`,
+    },
+    {
+      label: t("kpiActiveWork"),
+      val: fmtDuration(k.total_active_work_sec),
+      sub: `${t("thinkingShort")}: ${fmtDuration(k.total_thinking_sec)} • ${t("toolsShort")}: ${fmtDuration(k.total_tool_sec)}`,
+    },
+    { label: t("kpiAvgThink"), val: `${k.avg_thinking_sec || 0}s`, sub: "" },
+    { label: t("kpiTokens"), val: fmtNum(totalTok), sub: `${t("kpiThinkTok")}: ~${fmtNum(k.estimated_thinking_tokens)}` },
+    { label: t("kpiCacheHit"), val: `${k.cache_hit_rate || 0}%`, sub: `Cache: ${fmtNum(k.total_cache_read_tokens)}` },
+    { label: t("kpiCost"), val: `$${(k.estimated_cost_usd || 0).toFixed(4)}`, sub: "USD (est.)" },
+  ];
+  document.getElementById("kpiGrid").innerHTML = kpis.map(item => `
+    <div class="card">
+      <div class="kpi-label">${esc(item.label)}</div>
+      <div class="kpi-val">${esc(item.val)}</div>
+      ${item.sub ? `<div class="kpi-sub">${esc(item.sub)}</div>` : ""}
+    </div>
+  `).join("");
+
+  renderBarChart("modelsChart", ov.models || []);
+  renderBarChart("toolsChart", ov.top_tools || []);
+
+  const mBody = document.getElementById("modelAnalyticsBody");
+  const mList = ov.model_analytics || [];
+  if (!mList.length) {
+    mBody.innerHTML = `<tr><td colspan="8" class="muted">${esc(t("none"))}</td></tr>`;
+  } else {
+    mBody.innerHTML = mList.map(m => `
+      <tr>
+        <td class="mono"><strong>${esc(m.name)}</strong></td>
+        <td class="mono">${fmtNum(m.calls)}</td>
+        <td class="mono">${fmtNum(m.sessions)}</td>
+        <td class="mono">${m.avg_thinking_sec || 0}s / ${m.total_thinking_sec || 0}s</td>
+        <td class="mono">${fmtNum(m.input_tokens)} / ${fmtNum(m.cache_read_tokens)} / ${fmtNum(m.output_tokens)}</td>
+        <td class="mono">${m.cache_hit_rate || 0}%</td>
+        <td class="mono">$${Number(m.estimated_cost_usd || 0).toFixed(4)}</td>
+        <td class="mono muted">${esc((m.last_seen || "").replace("T", " ").replace("Z", ""))}</td>
+      </tr>
+    `).join("");
+  }
+
+  const tbody = document.getElementById("convTableBody");
+  const convs = ov.conversations || [];
+  if (!convs.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">${esc(t("noConvs"))}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = convs.map(c => `
+    <tr class="clickable" onclick="openConvTrajectory('${esc(c.id)}')">
+      <td><strong>${esc(c.title)}</strong><div class="mono muted">${esc(c.id)}</div></td>
+      <td><span class="badge">${esc(c.product)}</span></td>
+      <td>${c.step_count}</td>
+      <td class="mono">${fmtDuration(c.total_active_work_sec)}<div class="muted" style="font-size:11px;">${fmtDuration(c.active_usage_sec)}</div></td>
+      <td class="mono">${fmtNum(c.total_input_tokens)} / ${fmtNum(c.total_cache_read_tokens)} / ${fmtNum(c.total_output_tokens)}</td>
+      <td class="mono">$${Number(c.estimated_cost_usd || 0).toFixed(4)}</td>
+    </tr>
+  `).join("");
+}
+
+function renderBarChart(containerId, items) {
+  const el = document.getElementById(containerId);
+  if (!items.length) {
+    el.innerHTML = `<div class="muted">${esc(t("none"))}</div>`;
+    return;
+  }
+  const maxVal = Math.max(...items.map(i => i.count), 1);
+  el.innerHTML = items.map(i => `
+    <div class="bar-row">
+      <div class="bar-label" title="${esc(i.name)}">${esc(i.name)}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(i.count / maxVal) * 100}%"></div></div>
+      <div class="bar-num">${i.count}</div>
+    </div>
+  `).join("");
+}
+
+function populateConvDropdowns() {
+  const filterEl = document.getElementById("searchConvFilter");
+  const prevFilter = filterEl.value;
+  filterEl.innerHTML = `<option value="">${esc(t("allConvs"))}</option>` +
+    cachedConversations.map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("");
+  filterEl.value = prevFilter;
+
+  ["trajConvSelect", "fpConvSelect", "dfConvSelect"].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = cachedConversations.map(c => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join("");
+    if (prev && cachedConversations.some(c => c.id === prev)) sel.value = prev;
+  });
+
+  const modelEl = document.getElementById("searchModelFilter");
+  const prevModel = modelEl.value;
+  const mList = (cachedOverview && cachedOverview.model_analytics) || [];
+  modelEl.innerHTML = `<option value="">${esc(t("allModels"))}</option>` +
+    mList.map(m => `<option value="${esc(m.name)}">${esc(m.name)} (${m.calls})</option>`).join("");
+  if (prevModel && mList.some(m => m.name === prevModel)) modelEl.value = prevModel;
+}
+
+function openConvTrajectory(convId) {
+  document.getElementById("trajConvSelect").value = convId;
+  loadTrajectory(convId);
+  switchTab("trajectory");
+}
+
+function highlightText(text, spans) {
+  if (!spans || !spans.length) return esc(text);
+  let out = "";
+  let cursor = 0;
+  for (const [start, end] of spans) {
+    if (start > cursor) out += esc(text.slice(cursor, start));
+    out += `<mark>${esc(text.slice(start, end))}</mark>`;
+    cursor = end;
+  }
+  if (cursor < text.length) out += esc(text.slice(cursor));
+  return out;
+}
+
+async function runSearch() {
+  const q = document.getElementById("searchInput").value.trim();
+  if (!q) {
+    currentSearchMatches = null;
+    document.getElementById("searchStatus").textContent = "";
+    document.getElementById("searchResults").innerHTML = `<div class="empty">${esc(t("searchEmpty"))}</div>`;
+    return;
+  }
+  const regex = document.getElementById("searchRegex").checked ? "1" : "0";
+  const convId = document.getElementById("searchConvFilter").value;
+  const modelVal = document.getElementById("searchModelFilter").value;
+  const data = await fetchJson(`/api/search?q=${encodeURIComponent(q)}&regex=${regex}&conversation_id=${encodeURIComponent(convId)}&model=${encodeURIComponent(modelVal)}&source=${currentSource}`);
+  currentSearchMatches = data.matches || [];
+  renderSearchResults(currentSearchMatches);
+}
+
+function renderSearchResults(matches) {
+  document.getElementById("searchStatus").textContent = t("searchCount").replace("{n}", String(matches.length));
+  const container = document.getElementById("searchResults");
+  if (!matches.length) {
+    container.innerHTML = `<div class="empty">${esc(t("none"))}</div>`;
+    return;
+  }
+  container.innerHTML = matches.map(m => `
+    <div class="match-card">
+      <div class="match-head">
+        <div>
+          <strong>${esc(m.conversation_title)}</strong>
+          <span class="badge info" style="margin-left:6px;">Step #${m.step_index}</span>
+          ${m.model ? `<span class="badge" style="margin-left:4px;">${esc(m.model)}</span>` : ""}
+          ${m.duration_sec != null ? `<span class="badge ok" style="margin-left:4px;">${m.duration_sec}s</span>` : ""}
+        </div>
+        <div class="mono muted">${esc(m.created_at)}</div>
+      </div>
+      <div class="split">
+        <div>
+          <h3>${esc(t("thoughtBlock"))}</h3>
+          <div class="thought-box">${highlightText(m.thinking, m.match_spans)}</div>
+        </div>
+        <div>
+          <h3>${esc(t("actionsBlock"))}</h3>
+          ${(m.actions && m.actions.length) ? m.actions.map(a => `
+            <div class="action-item">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+                <span class="mono" style="color:var(--accent);font-weight:700;">${esc(a.tool)}</span>
+                <div>
+                  ${a.duration_sec != null ? `<span class="badge">${a.duration_sec}s</span>` : ""}
+                  <span class="badge ${a.exit_code && a.exit_code !== 0 ? "err" : "ok"}">${esc(a.status)}</span>
+                </div>
+              </div>
+              <pre>${esc(JSON.stringify(a.args, null, 2))}</pre>
+              ${a.output_preview ? `<pre style="color:var(--muted);">${esc(a.output_preview)}</pre>` : ""}
+            </div>
+          `).join("") : `<div class="muted">${esc(t("noActions"))}</div>`}
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+async function loadTrajectory(convId) {
+  if (!convId) return;
+  const conv = await fetchJson(`/api/conversations/${encodeURIComponent(convId)}?source=${currentSource}`);
+  document.getElementById("trajMeta").textContent =
+    `${conv.step_count} steps | ${conv.total_thinking_duration_sec}s thinking | $${Number(conv.estimated_cost_usd || 0).toFixed(4)}`;
+
+  const mBar = document.getElementById("trajModelsBar");
+  const mStats = Object.values(conv.model_stats || {});
+  const switches = conv.model_switches || [];
+  mBar.innerHTML =
+    mStats.map(ms => `<span class="badge info mono">${esc(ms.name)} (${ms.calls})</span>`).join("") +
+    switches.map(sw => `<span class="badge warn mono">${esc(t("modelSwitchBadge"))}: ${esc(sw.from_model || "?")} → ${esc(sw.to_model)}</span>`).join("");
+
+  const steps = conv.steps || [];
+  const maxDur = Math.max(...steps.map(s => Number(s.duration_sec || 0)), 1);
+  document.getElementById("trajSteps").innerHTML = steps.map(s => {
+    const dur = Number(s.duration_sec || 0);
+    const pct = Math.min(100, Math.round((dur / maxDur) * 100));
+    return `
+      <div class="step-card" id="step-card-${s.step_index}">
+        <div class="step-top">
+          <div>
+            <span class="badge info">#${s.step_index}</span>
+            <strong style="margin-left:6px;">${esc(s.type || s.source)}</strong>
+            ${s.model ? `<span class="badge" style="margin-left:4px;">${esc(s.model)}</span>` : ""}
+            ${s.exit_code !== null && s.exit_code !== undefined ? `<span class="badge ${s.exit_code === 0 ? "ok" : "err"}" style="margin-left:4px;">exit ${s.exit_code}</span>` : ""}
+          </div>
+          <div class="mono muted">
+            ${dur ? `${dur}s | ` : ""}${s.input_tokens || s.output_tokens ? `in:${s.input_tokens} cache:${s.cache_read_tokens} out:${s.output_tokens}` : esc(s.created_at)}
+          </div>
+        </div>
+        ${dur > 0 ? `<div class="wf-bar"><div class="wf-fill" style="width:${pct}%"></div></div>` : ""}
+        ${s.thinking ? `<details open style="margin-top:8px;"><summary class="muted" style="cursor:pointer;">${esc(t("thoughtBlock"))}</summary><div class="thought-box" style="margin-top:6px;">${esc(s.thinking)}</div></details>` : ""}
+        ${(s.tool_calls && s.tool_calls.length) ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">${s.tool_calls.map(tc => `<span class="badge info mono">${esc(tc.name)}</span>`).join("")}</div>` : ""}
+        ${s.content ? `<pre id="step-content-${s.step_index}">${esc(s.content.slice(0, 600))}${s.content.length > 600 ? "..." : ""}</pre>` : ""}
+        ${s.truncated ? `<button class="btn" style="margin-top:8px;" onclick="loadFullStep('${esc(conv.id)}', ${s.step_index})">${esc(t("loadFull"))}</button>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+async function loadFullStep(convId, stepIndex) {
+  const data = await fetchJson(`/api/conversations/${encodeURIComponent(convId)}/step/${stepIndex}?source=${currentSource}`);
+  const pre = document.getElementById("step-content-" + stepIndex);
+  if (pre && data.step) {
+    pre.textContent = data.step.content || JSON.stringify(data.step, null, 2);
+  }
+}
+
+function renderFootprint(convId) {
+  const conv = cachedConversations.find(c => c.id === convId);
+  const el = document.getElementById("fpContent");
+  if (!conv || !conv.footprint) {
+    el.innerHTML = `<div class="empty">${esc(t("none"))}</div>`;
+    return;
+  }
+  const fp = conv.footprint;
+  const listCard = (title, rows, renderRow) => `
+    <div class="card">
+      <h2>${esc(title)} (${rows.length})</h2>
+      ${rows.length ? rows.map(renderRow).join("") : `<div class="muted">${esc(t("none"))}</div>`}
+    </div>
+  `;
+  el.innerHTML = `
+    <div class="grid-2">
+      ${listCard(t("filesRead"), fp.files_read || [], r => `<div class="fp-row"><span class="badge info">${esc(r.tool)}</span><span class="fp-path">${esc(r.path)}</span></div>`)}
+      ${listCard(t("filesWritten"), fp.files_written || [], r => `<div class="fp-row"><span class="badge warn">${esc(r.tool)}</span><span class="fp-path">${esc(r.path)}</span></div>`)}
+      ${listCard(t("dirsVisited"), fp.directories || [], d => `<div class="fp-row"><span class="fp-path">${esc(d)}</span></div>`)}
+      ${listCard(t("cmdsRun"), fp.commands || [], c => `<div class="fp-row"><div class="fp-path">${esc(c.command)}</div><div>${c.exit_code != null ? `<span class="badge ${c.exit_code === 0 ? "ok" : "err"}">exit ${c.exit_code}</span>` : ""} ${c.duration_sec != null ? `<span class="badge">${c.duration_sec}s</span>` : ""}</div></div>`)}
+      ${listCard(t("urlsQueries"), fp.urls_and_queries || [], u => `<div class="fp-row"><span class="badge">${esc(u.tool)}</span><span class="fp-path">${esc(u.value)}</span></div>`)}
+      ${listCard(t("subagents"), fp.subagents || [], s => `<div class="fp-row"><div><strong>${esc(s.role)}</strong> <span class="badge info">${esc(s.type_name)}</span> <span class="badge">${esc(s.model)}</span></div></div>`)}
+    </div>
+  `;
+}
+
+function renderPolicies(pol) {
+  const skills = pol.skills || [];
+  const plugins = pol.plugins || [];
+  const hooks = pol.hooks || [];
+  const rules = pol.rules || [];
+  document.getElementById("policiesContent").innerHTML = `
+    <div class="card" style="margin-bottom:16px;">
+      <h2>${esc(t("skillsTitle"))} (${skills.length})</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Skill</th><th>Scope</th><th>Status</th><th>Path</th></tr></thead>
+          <tbody>
+            ${skills.map(s => `
+              <tr>
+                <td><strong>${esc(s.name)}</strong><div class="muted" style="font-size:12px;">${esc(s.description)}</div></td>
+                <td><span class="badge">${esc(s.scope)}${s.plugin ? " / " + esc(s.plugin) : ""}</span></td>
+                <td>${s.activated ? `<span class="badge ok">${esc(t("activatedBadge"))}</span>` : `<span class="badge">—</span>`}</td>
+                <td class="mono muted" style="max-width:360px;">${esc(s.path)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>${esc(t("pluginsTitle"))} (${plugins.length})</h2>
+        ${plugins.length ? plugins.map(p => `<div style="padding:6px 0;border-bottom:1px solid var(--border);"><strong>${esc(p.name)}</strong> <span class="muted">${esc(p.description)}</span>${(p.mcp_servers && p.mcp_servers.length) ? `<div style="margin-top:4px;">${p.mcp_servers.map(m => `<span class="badge info mono">${esc(m)}</span>`).join(" ")}</div>` : ""}</div>`).join("") : `<div class="muted">${esc(t("none"))}</div>`}
+      </div>
+      <div class="card">
+        <h2>${esc(t("hooksTitle"))} (${hooks.length})</h2>
+        ${hooks.length ? hooks.map(h => `<div style="padding:6px 0;border-bottom:1px solid var(--border);"><strong>${esc(h.name)}</strong> <span class="badge ${h.enabled ? "ok" : "warn"}">${h.enabled ? "ON" : "OFF"}</span> <div class="mono muted" style="margin-top:4px;">${esc((h.events || []).join(", "))}</div></div>`).join("") : `<div class="muted">${esc(t("none"))}</div>`}
+        <h2 style="margin-top:14px;">${esc(t("rulesTitle"))} (${rules.length})</h2>
+        ${rules.length ? rules.map(r => `<div class="mono" style="padding:4px 0;">${esc(r.name)}</div>`).join("") : `<div class="muted">${esc(t("none"))}</div>`}
+      </div>
+    </div>
+  `;
+}
+
+function renderDataFlowPipeline() {
+  const pipe = document.getElementById("dfPipeline");
+  const noteEl = document.getElementById("dfEdgeNote");
+  if (!pipe) return;
+  const stages = [
+    { n: 1, title: t("dfStage1Title"), desc: t("dfStage1Desc") },
+    { n: 2, title: t("dfStage2Title"), desc: t("dfStage2Desc") },
+    { n: 3, title: t("dfStage3Title"), desc: t("dfStage3Desc") },
+    { n: 4, title: t("dfStage4Title"), desc: t("dfStage4Desc") },
+    { n: 5, title: t("dfStage5Title"), desc: t("dfStage5Desc") },
+  ];
+  pipe.innerHTML = stages.map(s => `
+    <div class="flow-stage">
+      <div style="font-weight:700;margin-bottom:6px;"><span class="flow-num">${s.n}</span>${esc(s.title)}</div>
+      <div class="muted" style="font-size:12px;">${esc(s.desc)}</div>
+    </div>
+  `).join("");
+  if (noteEl && !noteEl.dataset.probed) {
+    noteEl.textContent = t("dfDefaultNote");
+  }
+}
+
+async function runEdgeProbe() {
+  const out = document.getElementById("dfProbeResults");
+  const noteEl = document.getElementById("dfEdgeNote");
+  out.innerHTML = `<div class="muted mono">${esc(t("dfProbing"))}</div>`;
+  try {
+    const data = await fetchJson("/api/network/probe");
+    if (noteEl) {
+      noteEl.dataset.probed = "1";
+      noteEl.textContent = currentLang === "tr" ? data.note_tr : data.note_en;
+    }
+    const eps = data.endpoints || [];
+    out.innerHTML = `<div class="grid-2">${eps.map(ep => `
+      <div class="action-item" style="margin-bottom:0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong class="mono">${esc(ep.host)}</strong>
+          <span class="badge ${ep.status === "reachable" ? "ok" : "err"}">${esc(ep.status)}${ep.rtt_ms != null ? ` • ${ep.rtt_ms} ms` : ""}</span>
+        </div>
+        <div class="mono muted" style="margin-top:6px;">IP: ${esc(ep.ip || "—")}${ep.rdns ? ` (${esc(ep.rdns)})` : ""}</div>
+      </div>
+    `).join("")}</div>`;
+  } catch (err) {
+    out.innerHTML = `<div class="badge err">${esc(String(err))}</div>`;
+  }
+}
+
+async function loadDataFlow(convId) {
+  if (!convId) return;
+  const conv = await fetchJson(`/api/conversations/${encodeURIComponent(convId)}?source=${currentSource}`);
+  cachedDataFlowConv = conv;
+  renderDataFlowPipeline();
+  renderDataFlowTurns(conv);
+}
+
+function renderDataFlowTurns(conv) {
+  const meta = document.getElementById("dfMeta");
+  const list = document.getElementById("dfTurnsList");
+  const flows = conv.message_flows || [];
+  if (meta) {
+    meta.textContent = `${flows.length} ${t("dfTurnLabel")} • ${conv.total_thinking_duration_sec}s`;
+  }
+  if (!flows.length) {
+    list.innerHTML = `<div class="empty">${esc(t("none"))}</div>`;
+    return;
+  }
+  list.innerHTML = flows.map(f => {
+    const src = f.local_context_sources || {};
+    const files = src.files || [];
+    const cmds = src.commands || [];
+    const urls = src.urls || [];
+    return `
+      <div class="step-card">
+        <div class="step-top">
+          <div>
+            <span class="badge info">${esc(t("dfTurnLabel"))} #${f.turn_index}</span>
+            <span class="badge ok" style="margin-left:4px;">${esc(t("dfThinkTime"))}: ${fmtDuration(f.thinking_duration_sec)}</span>
+            <span class="badge" style="margin-left:4px;">${esc(t("dfToolTime"))}: ${fmtDuration(f.tool_duration_sec)}</span>
+            <span class="badge warn" style="margin-left:4px;">${esc(t("dfRoundTrips"))}: ${f.cloud_round_trips}</span>
+          </div>
+          <div class="mono muted">in:${fmtNum(f.input_tokens)} cache:${fmtNum(f.cache_read_tokens)} (${f.cache_hit_rate}%) out:${fmtNum(f.output_tokens)}</div>
+        </div>
+        <div style="margin-top:8px;"><strong>${esc(f.user_message)}</strong></div>
+        <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;">
+          ${(f.models_used || []).map(m => `<span class="badge info mono">${esc(m)}</span>`).join("")}
+        </div>
+        ${(f.thinking_snippets && f.thinking_snippets.length) ? `
+          <details style="margin-top:8px;">
+            <summary class="muted" style="cursor:pointer;">${esc(t("thoughtBlock"))} (${f.thinking_snippets.length})</summary>
+            ${f.thinking_snippets.map(ts => `
+              <div class="thought-box" style="margin-top:6px;">
+                <div class="mono muted" style="font-size:11px;margin-bottom:4px;">Step #${ts.step_index} • ${esc(ts.model)} • ${ts.duration_sec != null ? ts.duration_sec + "s" : ""}</div>
+                ${esc(ts.thinking)}
+              </div>
+            `).join("")}
+          </details>
+        ` : ""}
+        <div class="grid-2" style="margin-top:10px;margin-bottom:0;">
+          <div class="action-item" style="margin-bottom:0;">
+            <h3>${esc(t("dfLocalSources"))}</h3>
+            <div class="mono muted">${files.length ? files.map(x => `<div>• ${esc(x)}</div>`).join("") : esc(t("none"))}</div>
+            ${cmds.length ? `<div class="mono" style="margin-top:6px;color:var(--accent);">${cmds.map(x => `<div>$ ${esc(x)}</div>`).join("")}</div>` : ""}
+            ${urls.length ? `<div class="mono" style="margin-top:6px;">${urls.map(x => `<div>↗ ${esc(x)}</div>`).join("")}</div>` : ""}
+          </div>
+          <div class="action-item" style="margin-bottom:0;">
+            <h3>${esc(t("dfProvenance"))}</h3>
+            ${(f.provenance_files || []).map(p => `<div class="fp-path" style="margin-bottom:4px;">• ${esc(p)}</div>`).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function projLonLat(lon, lat) {
+  const clampedLat = Math.max(-58, Math.min(78, Number(lat)));
+  const x = ((Number(lon) + 180) / 360) * 1000;
+  const rad = (clampedLat * Math.PI) / 180;
+  const mercN = Math.log(Math.tan(Math.PI / 4 + rad / 2));
+  const maxMerc = Math.log(Math.tan(Math.PI / 4 + (78 * Math.PI) / 360));
+  const minMerc = Math.log(Math.tan(Math.PI / 4 + (-58 * Math.PI) / 360));
+  const y = ((maxMerc - mercN) / (maxMerc - minMerc)) * 520;
+  return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+}
+
+function ringToSvgPath(ring) {
+  if (!ring || ring.length < 2) return "";
+  let d = "";
+  for (let i = 0; i < ring.length; i++) {
+    const [px, py] = projLonLat(ring[i][0], ring[i][1]);
+    d += (i === 0 ? `M${px} ${py}` : `L${px} ${py}`);
+  }
+  return d + "Z";
+}
+
+function buildGeoSvgPaths(geo) {
+  if (!geo || !geo.features) return "";
+  return geo.features.map(f => {
+    const geom = f.geometry || {};
+    const name = (f.properties && f.properties.name) || "";
+    const fid = f.id || "";
+    const cls = (fid === "TUR" || name === "Turkey") ? "country-path country-home" : "country-path";
+    let d = "";
+    if (geom.type === "Polygon") {
+      d = (geom.coordinates || []).map(ringToSvgPath).join(" ");
+    } else if (geom.type === "MultiPolygon") {
+      d = (geom.coordinates || []).map(poly => poly.map(ringToSvgPath).join(" ")).join(" ");
+    }
+    return d ? `<path class="${cls}" d="${d}"><title>${esc(name)}</title></path>` : "";
+  }).join("");
+}
+
+function applyMapViewBox() {
+  const svg = document.getElementById("worldMapSvg");
+  if (!svg) return;
+  svg.setAttribute("viewBox", `${mapViewBox.x.toFixed(1)} ${mapViewBox.y.toFixed(1)} ${mapViewBox.w.toFixed(1)} ${mapViewBox.h.toFixed(1)}`);
+  if (cachedWorldMap) renderWorldMap(cachedWorldMap, true);
+}
+
+function setMapView(mode) {
+  document.querySelectorAll("[data-mview]").forEach(b => {
+    b.classList.toggle("active", b.getAttribute("data-mview") === mode);
+  });
+  if (mode === "europe") {
+    mapViewBox = { x: 420, y: 85, w: 230, h: 120 };
+  } else {
+    mapViewBox = { x: 0, y: 0, w: 1000, h: 520 };
+  }
+  applyMapViewBox();
+}
+
+function zoomMap(factor) {
+  const cx = mapViewBox.x + mapViewBox.w / 2;
+  const cy = mapViewBox.y + mapViewBox.h / 2;
+  const newW = Math.max(90, Math.min(1000, mapViewBox.w * factor));
+  const newH = newW * 0.52;
+  mapViewBox = {
+    x: Math.max(0, Math.min(1000 - newW, cx - newW / 2)),
+    y: Math.max(0, Math.min(520 - newH, cy - newH / 2)),
+    w: newW,
+    h: newH,
+  };
+  applyMapViewBox();
+}
+
+(function initMapPan() {
+  let dragging = false;
+  let startPt = { x: 0, y: 0 };
+  document.addEventListener("DOMContentLoaded", () => {
+    const svg = document.getElementById("worldMapSvg");
+    if (!svg) return;
+    svg.addEventListener("mousedown", (e) => {
+      dragging = true;
+      startPt = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener("mouseup", () => { dragging = false; });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dx = ((e.clientX - startPt.x) / rect.width) * mapViewBox.w;
+      const dy = ((e.clientY - startPt.y) / rect.height) * mapViewBox.h;
+      startPt = { x: e.clientX, y: e.clientY };
+      mapViewBox.x = Math.max(0, Math.min(1000 - mapViewBox.w, mapViewBox.x - dx));
+      mapViewBox.y = Math.max(0, Math.min(520 - mapViewBox.h, mapViewBox.y - dy));
+      svg.setAttribute("viewBox", `${mapViewBox.x.toFixed(1)} ${mapViewBox.y.toFixed(1)} ${mapViewBox.w.toFixed(1)} ${mapViewBox.h.toFixed(1)}`);
+    });
+  });
+})();
+
+async function loadWorldMap() {
+  document.getElementById("wmOutBadge").textContent = t("dfProbing");
+  try {
+    const [data, geo] = await Promise.all([
+      fetchJson("/api/network/map"),
+      cachedWorldGeo ? Promise.resolve(cachedWorldGeo) : fetchJson("/world_geo.json")
+    ]);
+    cachedWorldGeo = geo;
+    cachedWorldMap = data;
+    renderWorldMap(data);
+  } catch (err) {
+    document.getElementById("wmNote").textContent = String(err);
+  }
+}
+
+function svgPill(x, y, text, color, k) {
+  const fs = 10 * k;
+  const padX = 5 * k;
+  const padY = 2.5 * k;
+  const w = Math.max(30 * k, text.length * 5.8 * k + padX * 2);
+  const h = fs + padY * 2;
+  return `
+    <g>
+      <rect x="${x}" y="${y - h / 2}" width="${w}" height="${h}" rx="${4 * k}" fill="rgba(9,13,22,0.88)" stroke="${color}" stroke-width="${0.8 * k}"/>
+      <text x="${x + padX}" y="${y + fs * 0.34}" fill="${color}" font-size="${fs}" font-family="monospace">${esc(text)}</text>
+    </g>
+  `;
+}
+
+function renderWorldMap(data, keepViewBox) {
+  const svg = document.getElementById("worldMapSvg");
+  if (!svg) return;
+  if (!keepViewBox) {
+    svg.setAttribute("viewBox", `${mapViewBox.x.toFixed(1)} ${mapViewBox.y.toFixed(1)} ${mapViewBox.w.toFixed(1)} ${mapViewBox.h.toFixed(1)}`);
+  }
+  const k = Math.max(0.25, mapViewBox.w / 1000);
+  const user = data.user_region || { name: "Local", lat: 41.0, lon: 29.0 };
+  const primary = data.primary_dc || { name: "Frankfurt", lat: 50.11, lon: 8.68 };
+  const dcs = data.data_centers || [];
+  const hops = data.hops || [];
+
+  document.getElementById("wmNote").textContent = currentLang === "tr" ? (data.note_tr || "") : (data.note_en || "");
+  document.getElementById("wmOutBadge").textContent = `${t("wmOutLbl")}: ${data.outgoing_ms != null ? data.outgoing_ms + " ms" : "—"}`;
+  document.getElementById("wmBackBadge").textContent = `${t("wmBackLbl")}: ${data.return_ms != null ? data.return_ms + " ms" : "—"}`;
+  document.getElementById("wmTotalBadge").textContent = `${t("wmTotalLbl")}: ${data.total_rtt_ms != null ? data.total_rtt_ms + " ms" : "—"}`;
+
+  const [ux, uy] = projLonLat(user.lon, user.lat);
+  const [px, py] = projLonLat(primary.lon, primary.lat);
+  const dist = Math.hypot(px - ux, py - uy);
+  const lift = Math.max(18 * k, dist * 0.42);
+  const mx = (ux + px) / 2;
+  const my = Math.min(uy, py) - lift;
+  const rx = mx;
+  const ry = Math.max(uy, py) + lift;
+  const ex = (ux + mx) / 2;
+  const ey = (uy + my) / 2;
+
+  const outPath = `M ${ux} ${uy} Q ${mx} ${my} ${px} ${py}`;
+  const backPath = `M ${px} ${py} Q ${rx} ${ry} ${ux} ${uy}`;
+
+  let gridSvg = "";
+  for (let gx = 100; gx < 1000; gx += 100) gridSvg += `<line x1="${gx}" y1="0" x2="${gx}" y2="520" stroke="#121e33" stroke-width="${0.8 * k}"/>`;
+  for (let gy = 50; gy < 520; gy += 50) gridSvg += `<line x1="0" y1="${gy}" x2="1000" y2="${gy}" stroke="#121e33" stroke-width="${0.8 * k}"/>`;
+
+  const countriesSvg = buildGeoSvgPaths(cachedWorldGeo);
+
+  const dcDots = dcs.map(dc => {
+    const [dx, dy] = projLonLat(dc.lon, dc.lat);
+    const isPrim = dc.id === primary.id;
+    return `
+      <g>
+        ${isPrim ? `<circle cx="${dx}" cy="${dy}" r="${8 * k}" fill="none" stroke="#f87171" stroke-width="${1.6 * k}" opacity="0.7"/>` : ""}
+        <circle cx="${dx}" cy="${dy}" r="${(isPrim ? 5.5 : 3.5) * k}" fill="#f87171" stroke="#0b0f17" stroke-width="${1.2 * k}" ${isPrim ? 'filter="url(#neonGlow)"' : ""}>
+          <title>${esc(dc.name)}</title>
+        </circle>
+        ${isPrim ? svgPill(dx + 8 * k, dy - 8 * k, dc.name, "#fca5a5", k) : ""}
+      </g>
+    `;
+  }).join("");
+
+  svg.innerHTML = `
+    <defs>
+      <filter id="neonGlow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="${2.2 * k}" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    ${gridSvg}
+    <g style="stroke-width:${0.6 * k};">${countriesSvg}</g>
+    <path d="${outPath}" fill="none" stroke="#34d399" stroke-width="${2 * k}" class="arc-out" filter="url(#neonGlow)"/>
+    <path d="${backPath}" fill="none" stroke="#38bdf8" stroke-width="${1.8 * k}" class="arc-back" filter="url(#neonGlow)"/>
+    <circle r="${3.6 * k}" fill="#6ee7b7" filter="url(#neonGlow)">
+      <animateMotion dur="1.8s" repeatCount="indefinite" path="${outPath}"/>
+    </circle>
+    <circle r="${3.6 * k}" fill="#7dd3fc" filter="url(#neonGlow)">
+      <animateMotion dur="1.8s" repeatCount="indefinite" path="${backPath}"/>
+    </circle>
+    ${dcDots}
+    <circle cx="${ex}" cy="${ey}" r="${3.8 * k}" fill="#fbbf24" stroke="#0b0f17" stroke-width="${1.1 * k}"/>
+    ${svgPill(ex + 7 * k, ey - 7 * k, data.outgoing_ms != null ? data.outgoing_ms + " ms" : "ISP", "#fde68a", k)}
+    ${data.return_ms != null ? svgPill(rx - 22 * k, ry + 11 * k, "↩ " + data.return_ms + " ms", "#7dd3fc", k) : ""}
+    <circle cx="${ux}" cy="${uy}" r="${8 * k}" fill="none" stroke="#34d399" stroke-width="${1.6 * k}" opacity="0.7"/>
+    <circle cx="${ux}" cy="${uy}" r="${5.2 * k}" fill="#34d399" stroke="#0b0f17" stroke-width="${1.2 * k}" filter="url(#neonGlow)"/>
+    ${svgPill(ux + 8 * k, uy + 10 * k, user.name, "#6ee7b7", k)}
+  `;
+
+  const hopsEl = document.getElementById("wmHopsTable");
+  if (!hops.length) {
+    hopsEl.innerHTML = `<div class="muted">${esc(t("none"))}</div>`;
+    return;
+  }
+  const maxMs = Math.max(...hops.map(h => Number(h.rtt_ms || 0)), 1);
+  hopsEl.innerHTML = `
+    <div style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Hop</th><th>IP</th><th>Role</th><th>ms</th></tr></thead>
+        <tbody>
+          ${hops.map(h => {
+            const roleLbl = h.role === "local_gateway" ? t("wmRoleLocal") : (h.role === "google_edge" ? t("wmRoleGoogle") : t("wmRoleIsp"));
+            const roleCls = h.role === "local_gateway" ? "ok" : (h.role === "google_edge" ? "err" : "warn");
+            const pct = h.rtt_ms != null ? Math.min(100, Math.round((h.rtt_ms / maxMs) * 100)) : 0;
+            return `
+              <tr>
+                <td class="mono">#${h.hop}</td>
+                <td class="mono">${esc(h.ip)}</td>
+                <td><span class="badge ${roleCls}">${esc(roleLbl)}</span></td>
+                <td style="min-width:160px;">
+                  <div class="bar-row" style="margin:0;">
+                    <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+                    <div class="bar-num">${h.rtt_ms != null ? h.rtt_ms + " ms" : "*"}</div>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function loadBrains() {
+  try {
+    const data = await fetchJson(`/api/brains?source=${currentSource}`);
+    cachedBrainsData = data;
+    renderBrainsData(data);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function renderBrainCard(b) {
+  const isAct = b.status === "active";
+  return `
+    <div class="step-card">
+      <div class="step-top">
+        <div>
+          <span class="badge ${isAct ? "ok" : "info"}">#${b.brain_num}</span>
+          <span class="badge ${isAct ? "ok" : ""}" style="margin-left:4px;">${esc(isAct ? t("brActiveBadge") : t("brPrevBadge"))}</span>
+          ${b.antigravity_version ? `<span class="badge info" style="margin-left:4px;">Antigravity v${esc(b.antigravity_version)}</span>` : ""}
+          <strong style="margin-left:8px;">${esc(b.title)}</strong>
+        </div>
+        <button class="btn" onclick="openConvTrajectory('${esc(b.brain_id)}')">${esc(t("brOpenTraj"))}</button>
+      </div>
+      <div class="mono muted" style="margin-top:6px;">Brain ID: <span style="color:var(--text);">${esc(b.brain_id)}</span> • ${b.step_count} steps • ${fmtDuration(b.active_work_sec)}</div>
+      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">
+        ${(b.models || []).map(m => `
+          <span class="badge info mono">${esc(m.raw)} (v${esc(m.version)} • ${esc(m.tier)} • ${m.calls}x)</span>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderBrainsData(data) {
+  const winEl = document.getElementById("brOpenWindows");
+  const wins = data.open_windows || [];
+  const agyVer = (data.antigravity_version && data.antigravity_version.version) ? `Antigravity v${data.antigravity_version.version}` : "";
+  winEl.innerHTML = wins.length ? wins.map(w => `
+    <div class="fp-row">
+      <div><strong>${esc(w.title)}</strong> <span class="badge ok">PID ${esc(w.pid)}</span> ${agyVer ? `<span class="badge info">${esc(agyVer)}</span>` : ""}</div>
+      <div class="mono muted">${esc(w.process)}${w.started_at ? " • " + esc(w.started_at) : ""}</div>
+    </div>
+  `).join("") : `<div class="muted">${esc(t("brNoWin"))}</div>`;
+
+  const actEl = document.getElementById("brActiveList");
+  const act = data.active_brains || [];
+  actEl.innerHTML = act.length ? act.map(renderBrainCard).join("") : `<div class="muted">${esc(t("brNoActive"))}</div>`;
+
+  renderBrainsArchive();
+}
+
+function renderBrainsArchive() {
+  const prevEl = document.getElementById("brPrevList");
+  if (!prevEl || !cachedBrainsData) return;
+  const q = (document.getElementById("brSearchInput").value || "").trim().toLowerCase();
+  const prev = (cachedBrainsData.previous_brains || []).filter(b => {
+    if (!q) return true;
+    const hay = `${b.brain_id} ${b.title} ${(b.models || []).map(m => m.raw + " " + m.version + " " + m.tier).join(" ")}`.toLowerCase();
+    return hay.includes(q);
+  });
+  prevEl.innerHTML = prev.length ? prev.map(renderBrainCard).join("") : `<div class="muted">${esc(t("none"))}</div>`;
+}
+
+function setLiveFilter(f) {
+  liveFilter = f;
+  document.querySelectorAll("[data-lfilter]").forEach(b => {
+    b.classList.toggle("active", b.getAttribute("data-lfilter") === f);
+  });
+  renderLiveFeed();
+}
+
+function updateHookButtonUI() {
+  const btn = document.getElementById("toggleHooksBtn");
+  if (!btn) return;
+  btn.textContent = hooksInstalledState ? t("uninstallHooksBtn") : t("installHooksBtn");
+  btn.className = hooksInstalledState ? "btn" : "btn primary";
+}
+
+async function toggleHooks() {
+  const endpoint = hooksInstalledState ? "/api/live/hooks/uninstall" : "/api/live/hooks/install";
+  const res = await fetch(endpoint, { method: "POST" });
+  if (res.ok) {
+    const data = await res.json();
+    hooksInstalledState = Boolean(data.hooks_installed);
+    updateHookButtonUI();
+    startLiveStream();
+  }
+}
+
+async function startLiveStream() {
+  const recent = await fetchJson(`/api/live/recent?source=${currentSource}`);
+  const isWin = (recent.platform && recent.platform.os === "Windows");
+  hooksInstalledState = Boolean(recent.hooks_installed);
+  updateHookButtonUI();
+  const inactiveMsg = isWin ? t("hooksInactiveWin") : t("hooksInactiveUnix");
+  document.getElementById("liveHookHint").textContent = hooksInstalledState ? t("hooksActiveMsg") : inactiveMsg;
+
+  liveEventsCache = (recent.events || []).slice(0, 120);
+  renderLiveFeed();
+
+  if (liveEventSource) liveEventSource.close();
+  liveEventSource = new EventSource(`/api/live?source=${currentSource}`);
+  const badge = document.getElementById("liveConnBadge");
+  liveEventSource.onopen = () => {
+    badge.textContent = t("liveConnected");
+    badge.className = "badge ok";
+  };
+  liveEventSource.onerror = () => {
+    badge.textContent = t("liveDisconnected");
+    badge.className = "badge err";
+  };
+  liveEventSource.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      if (data.type === "hello") return;
+      liveEventsCache.unshift(data);
+      if (liveEventsCache.length > 120) liveEventsCache.pop();
+      renderLiveFeed();
+    } catch (_) {}
+  };
+}
+
+function renderLiveFeed() {
+  const container = document.getElementById("liveFeedList");
+  if (!container) return;
+  const filtered = liveEventsCache.filter(ev => {
+    if (liveFilter === "all") return true;
+    if (liveFilter === "thought") return Boolean(ev.thinking) || ev.kind === "thought";
+    if (liveFilter === "action") return (ev.actions && ev.actions.length > 0) || Boolean(ev.tool);
+    if (liveFilter === "result") return ev.kind === "result";
+    if (liveFilter === "hook") return ev.source === "hook" || ev.kind === "hook";
+    return true;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = `<div class="empty">${esc(t("liveEmpty"))}</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(ev => {
+    const kind = ev.kind || (ev.source === "hook" ? "hook" : "result");
+    const kindClass = kind === "thought" ? "info" : (kind === "hook" ? "warn" : (ev.exit_code && ev.exit_code !== 0 ? "err" : "ok"));
+    const tok = ev.tokens || {};
+    const hasTok = (tok.input || tok.cache_read || tok.output);
+    const actions = ev.actions || (ev.tool ? [{ tool: ev.tool, target: ev.target || "", args: ev.args || {} }] : []);
+    return `
+      <div class="step-card">
+        <div class="step-top">
+          <div>
+            <span class="badge ${kindClass}">${esc(ev.event || kind)}</span>
+            ${ev.source === "hook" ? `<span class="badge warn" style="margin-left:4px;">HOOK</span>` : ""}
+            ${ev.model ? `<span class="badge" style="margin-left:4px;">${esc(ev.model)}</span>` : ""}
+            ${ev.step_index !== null && ev.step_index !== undefined ? `<span class="badge info" style="margin-left:4px;">#${ev.step_index}</span>` : ""}
+            ${ev.exit_code !== null && ev.exit_code !== undefined ? `<span class="badge ${ev.exit_code === 0 ? "ok" : "err"}" style="margin-left:4px;">exit ${ev.exit_code}</span>` : ""}
+            ${ev.duration_sec != null ? `<span class="badge" style="margin-left:4px;">${ev.duration_sec}s</span>` : ""}
+          </div>
+          <div class="mono muted">
+            ${hasTok ? `in:${tok.input || 0} cache:${tok.cache_read || 0} out:${tok.output || 0} • ` : ""}${esc((ev.ts_iso || "").replace("T", " ").replace("Z", ""))}
+          </div>
+        </div>
+        <div class="muted mono" style="margin-top:4px;font-size:11px;">${esc(ev.conversation_title || ev.conversation_id || "")}</div>
+        ${ev.thinking ? `<div style="margin-top:8px;"><h3>${esc(t("thoughtBlock"))}</h3><div class="thought-box">${esc(ev.thinking)}</div></div>` : ""}
+        ${actions.length ? `
+          <div style="margin-top:8px;">
+            <h3>${esc(t("liveActionsLabel"))}</h3>
+            ${actions.map(a => `
+              <div class="action-item">
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <span class="badge info mono">${esc(a.tool)}</span>
+                  <span class="fp-path">${esc(a.target || "")}</span>
+                </div>
+                ${a.args && Object.keys(a.args).length ? `<details style="margin-top:6px;"><summary class="muted mono" style="cursor:pointer;font-size:11px;">JSON args</summary><pre>${esc(JSON.stringify(a.args, null, 2))}</pre></details>` : ""}
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+        ${ev.content_preview ? `<div style="margin-top:8px;"><h3>${esc(t("liveOutputLabel"))}</h3><pre>${esc(ev.content_preview)}</pre></div>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+applyTranslations();
+refreshAll();
+</script>
+</body>
+</html>
